@@ -1,0 +1,8 @@
+{
+  "name": "video-phep-bien-hinh-neon",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@neondatabase/serverless": "^1.0.1"
+  }
+}

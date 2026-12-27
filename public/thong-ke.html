@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thống kê học sinh — Video Phép biến hình Toán 11</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f3;color:#16211c;font-family:system-ui,sans-serif;line-height:1.55}
+.wrap{max-width:1180px;margin:auto;padding:20px 16px 56px}
+h1{font-size:clamp(1.4rem,3vw,2rem)} .card{background:#fff;border:1px solid #d8e0d7;border-radius:14px;padding:16px;margin:14px 0;box-shadow:0 8px 24px rgba(16,42,31,.08)}
+label{font-weight:600}input,select{font:inherit;padding:9px 11px;border:1.5px solid #d8e0d7;border-radius:9px;min-height:44px}
+button{border:1.5px solid #d8e0d7;background:#0e7a5f;color:#fff;border-radius:10px;padding:10px 16px;font:inherit;font-weight:700;cursor:pointer;min-height:44px}
+button.alt{background:#eef2ec;color:#16211c}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
+.stat{background:#eef7f1;border:1px solid #bfe3cf;border-radius:12px;padding:14px}.stat b{font-size:1.7rem;display:block}
+table{width:100%;border-collapse:collapse;background:#fff}th,td{border:1px solid #d8e0d7;padding:8px;text-align:left}
+th{background:#14402f;color:#fff}.scroll{overflow-x:auto}.note{color:#43544b}.bad{color:#b3372c;font-weight:700}
+.bar{height:10px;background:#e5ece4;border-radius:99px;min-width:90px}.bar i{display:block;height:100%;background:#0e7a5f;border-radius:99px}
+@media print{button,.noprint{display:none}}
+</style></head><body><div class="wrap">
+<h1>Thống kê học sinh xem video Phép biến hình</h1>
+<p class="note">Trang này chỉ dành cho thầy. Dữ liệu nằm trong Neon riêng của trang video này, không đụng hoclieudungchung.</p>
+<section class="card noprint"><div class="row">
+<label>Mật khẩu giáo viên<br><input id="key" type="password" size="18"></label>
+<button id="load">Tải thống kê</button>
+<button class="alt" id="demo">Xem dữ liệu mẫu</button>
+</div><p class="note" id="status"></p></section>
+<section class="card noprint"><div class="row">
+<label>Lớp<br><select id="fClass"><option value="">Tất cả lớp</option></select></label>
+<label>Bài<br><select id="fLesson"><option value="">Tất cả bài</option></select></label>
+<label>Tìm học sinh<br><input id="fName" placeholder="Gõ tên"></label>
+<button class="alt" id="exportXls">Xuất Excel</button>
+<button class="alt" id="exportCsv">Xuất CSV</button>
+<button class="alt" onclick="window.print()">In thống kê</button>
+</div></section>
+<div class="grid" id="cards"></div>
+<section class="card"><h2>Theo bài học</h2><div class="scroll"><table id="byLesson"></table></div></section>
+<section class="card"><h2>Theo học sinh và bài</h2><div class="scroll"><table id="byStudent"></table></div>
+<p class="note">“Xem tới” là mốc xa nhất học sinh đã xem. Điểm phiếu lấy lần hoàn thành gần nhất của mỗi bài.</p></section>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+let EVENTS=[],ROWS=[];
+$("key").value=localStorage.getItem("pbh11-stats-key")||"";
+const LESSON_TITLES={1:"Phép biến hình",2:"Phép tịnh tiến",3:"Phép đối xứng trục",4:"Phép quay và đối xứng tâm",5:"Phép dời hình",6:"Phép vị tự",7:"Phép đồng dạng"};
+function esc(s){return String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+function aggregate(events){
+ const map=new Map();
+ for(const e of events){
+  if(!e.name||!e.lesson) continue;
+  const k=[e.className,e.name,e.lesson].join("|");
+  if(!map.has(k)) map.set(k,{className:e.className,name:e.name,lesson:+e.lesson,
+    title:e.lessonTitle||LESSON_TITLES[e.lesson]||"",percent:0,seconds:0,ended:false,
+    pauseRight:new Set(),pauseDone:new Set(),wsRight:0,wsDone:0,score:"",last:e.time});
+  const r=map.get(k); if(String(e.time)>String(r.last))r.last=e.time;
+  if(+e.percent>r.percent) r.percent=+e.percent;
+  if(+e.seconds>r.seconds) r.seconds=+e.seconds;
+  if(e.type==="xem_xong"){r.ended=true;r.percent=100}
+  if(e.type==="cau_dung"){const m=/Câu dừng (\d)/.exec(e.detail||"");if(m){r.pauseDone.add(m[1]);
+    if(+e.correct===1)r.pauseRight.add(m[1]);else r.pauseRight.delete(m[1]);}}
+  if(e.type==="phieu_xong") r.score=+e.score;
+ }
+ const lastWs=new Map();
+ for(const e of events) if(e.type==="phieu_cau"){
+   const m=/Phiếu câu (\d+)/.exec(e.detail||""); if(m)
+     lastWs.set([e.className,e.name,e.lesson,m[1]].join("|"),+e.correct===1);
+ }
+ for(const [k,ok] of lastWs){const parts=k.split("|"),r=map.get(parts.slice(0,3).join("|"));
+   if(r){r.wsDone++;if(ok)r.wsRight++;}}
+ return [...map.values()].sort((a,b)=>a.className.localeCompare(b.className)||a.name.localeCompare(b.name)||a.lesson-b.lesson);
+}
+function filtered(){
+ const c=$("fClass").value,l=$("fLesson").value,n=$("fName").value.trim().toLowerCase();
+ return ROWS.filter(r=>(!c||r.className===c)&&(!l||r.lesson===+l)&&(!n||r.name.toLowerCase().includes(n)));
+}
+function render(){
+ const rows=filtered();
+ const students=new Set(rows.map(r=>r.className+"|"+r.name));
+ const ended=rows.filter(r=>r.ended), scored=rows.filter(r=>r.score!=="");
+ const avg=scored.length?(scored.reduce((a,r)=>a+r.score,0)/scored.length).toFixed(1):"—";
+ $("cards").innerHTML=[["Học sinh đã học",students.size],["Lượt bài đã mở/xem",rows.length],
+  ["Bài đã xem hết",ended.length],["Phiếu đã hoàn thành",scored.length],["Điểm phiếu trung bình",avg+"/10"]]
+  .map(x=>`<div class="stat"><b>${x[1]}</b>${x[0]}</div>`).join("");
+ const byL={}; rows.forEach(r=>{(byL[r.lesson]??=[]).push(r)});
+ $("byLesson").innerHTML="<tr><th>Bài</th><th>Học sinh</th><th>Xem hết</th><th>Xem trung bình</th><th>Câu dừng đúng</th><th>Phiếu xong</th><th>Điểm TB</th></tr>"+
+  Object.keys(byL).sort().map(l=>{const a=byL[l],sc=a.filter(r=>r.score!=="");
+   return `<tr><td>Bài ${l}. ${esc(LESSON_TITLES[l]||"")}</td><td>${new Set(a.map(r=>r.className+r.name)).size}</td>
+   <td>${a.filter(r=>r.ended).length}</td><td>${Math.round(a.reduce((x,r)=>x+r.percent,0)/a.length)}%</td>
+   <td>${a.reduce((x,r)=>x+r.pauseRight.size,0)}/${a.reduce((x,r)=>x+r.pauseDone.size,0)}</td>
+   <td>${sc.length}</td><td>${sc.length?(sc.reduce((x,r)=>x+r.score,0)/sc.length).toFixed(1):"—"}</td></tr>`}).join("");
+ $("byStudent").innerHTML="<tr><th>Lớp</th><th>Họ tên</th><th>Bài</th><th>Xem tới</th><th></th><th>Câu dừng đúng</th><th>Phiếu</th><th>Điểm phiếu</th><th>Lần học gần nhất</th></tr>"+
+  rows.map(r=>`<tr><td>${esc(r.className)}</td><td>${esc(r.name)}</td><td>Bài ${r.lesson}. ${esc(r.title)}</td>
+   <td>${r.percent}%${r.ended?" (hết)":""}</td><td><div class="bar"><i style="width:${r.percent}%"></i></div></td>
+   <td>${r.pauseRight.size}/${r.pauseDone.size||0}</td><td>Đúng ${r.wsRight}/${r.wsDone} câu đã làm</td>
+   <td><b>${r.score===""?"Chưa xong":r.score+"/10"}</b></td>
+   <td>${r.last?new Date(r.last).toLocaleString("vi-VN"):""}</td></tr>`).join("");
+}
+function fillFilters(){
+ const classes=[...new Set(ROWS.map(r=>r.className))].sort();
+ $("fClass").innerHTML='<option value="">Tất cả lớp</option>'+classes.map(c=>`<option>${esc(c)}</option>`).join("");
+ $("fLesson").innerHTML='<option value="">Tất cả bài</option>'+Object.keys(LESSON_TITLES).map(l=>`<option value="${l}">Bài ${l}. ${LESSON_TITLES[l]}</option>`).join("");
+}
+["fClass","fLesson","fName"].forEach(id=>$(id).addEventListener("input",render));
+$("load").onclick=async()=>{
+ const key=$("key").value.trim();
+ if(!key){$("status").innerHTML='<span class="bad">Thầy nhập mật khẩu giáo viên trước ạ.</span>';return}
+ localStorage.setItem("pbh11-stats-key",key);
+ $("status").textContent="Đang tải dữ liệu...";
+ try{
+  const res=await fetch("/api/stats",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password:key})});
+  const data=await res.json();
+  if(!data.ok) throw new Error(data.error||"Không đọc được dữ liệu");
+  EVENTS=data.events;ROWS=aggregate(EVENTS);fillFilters();render();
+  $("status").textContent="Đã tải "+EVENTS.length+" sự kiện, "+ROWS.length+" dòng học sinh-bài.";
+ }catch(e){$("status").innerHTML='<span class="bad">Chưa tải được: '+esc(e.message)+'. Thầy kiểm tra mật khẩu giáo viên và biến DATABASE_URL, TEACHER_PASSWORD trên Vercel.</span>'}
+};
+$("demo").onclick=()=>{
+ const now=new Date().toISOString();EVENTS=[];
+ [["Nguyễn Văn A","11A1",1,100,9],["Trần Thị B","11A1",1,75,""],["Nguyễn Văn A","11A1",2,50,7],["Lê Văn C","11A2",2,100,10]]
+ .forEach(([name,cls,lesson,pct,score])=>{
+  EVENTS.push({time:now,name,className:cls,type:"xem_tien_do",lesson,percent:pct,seconds:120});
+  if(pct===100)EVENTS.push({time:now,name,className:cls,type:"xem_xong",lesson,percent:100,seconds:150});
+  for(let i=1;i<=4;i++)EVENTS.push({time:now,name,className:cls,type:"cau_dung",lesson,detail:"Câu dừng "+i,correct:i<=3?1:0});
+  if(score!==""){for(let i=1;i<=10;i++)EVENTS.push({time:now,name,className:cls,type:"phieu_cau",lesson,detail:"Phiếu câu "+i,correct:i<=score?1:0});
+   EVENTS.push({time:now,name,className:cls,type:"phieu_xong",lesson,score});}
+ });
+ ROWS=aggregate(EVENTS);fillFilters();render();$("status").textContent="Đang xem dữ liệu mẫu, không phải dữ liệu học sinh thật.";
+};
+function download(name,content,type){const a=document.createElement("a");
+ a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),500)}
+function tableData(){return [["Lớp","Họ tên","Bài","Tên bài","Xem tới (%)","Xem hết","Câu dừng đúng","Câu dừng đã làm","Phiếu đúng","Phiếu đã làm","Điểm phiếu (/10)","Lần học gần nhất"],
+ ...filtered().map(r=>[r.className,r.name,r.lesson,r.title,r.percent,r.ended?"Có":"Chưa",r.pauseRight.size,r.pauseDone.size,r.wsRight,r.wsDone,r.score,r.last])]}
+$("exportCsv").onclick=()=>download("thong-ke-video-phep-bien-hinh.csv",
+ "\ufeff"+tableData().map(r=>r.map(x=>'"'+String(x??"").replace(/"/g,'""')+'"').join(",")).join("\n"),"text/csv;charset=utf-8");
+$("exportXls").onclick=()=>{
+ const rows=tableData().map(r=>"<Row>"+r.map(x=>`<Cell><Data ss:Type="${typeof x==="number"?"Number":"String"}">${esc(x)}</Data></Cell>`).join("")+"</Row>").join("");
+ download("thong-ke-video-phep-bien-hinh.xls",
+ `<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?>\n<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">\n<Worksheet ss:Name="Thong ke"><Table>${rows}</Table></Worksheet></Workbook>`,
+ "application/vnd.ms-excel;charset=utf-8");
+};
+render();
+</script></body></html>
