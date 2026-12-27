@@ -29,7 +29,7 @@ button.act[aria-pressed="true"]{background:var(--accent);color:#fff;border-color
 .note{color:var(--soft);font-size:.92rem}
 .ws-head{display:flex;gap:10px;flex-wrap:wrap;align-items:end;justify-content:space-between}
 .ws-info{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
-.ws-info label{font-weight:600}.ws-info input{font:inherit;padding:8px 10px;border:1.5px solid var(--line);border-radius:9px;min-height:42px}
+.ws-info label{font-weight:600}.ws-info input,.ws-info select{font:inherit;padding:8px 10px;border:1.5px solid var(--line);border-radius:9px;min-height:42px;background:#fff}.ws-info select{min-width:min(340px,86vw)}
 .ws-summary{background:#eef7f1;border:1px solid #bfe3cf;border-radius:12px;padding:12px 16px;margin:12px 0;font-weight:600}
 .ws-filters{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
 .ws-q{border:1.5px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0;background:#fff}
@@ -61,11 +61,20 @@ button.act[aria-pressed="true"]{background:var(--accent);color:#fff;border-color
 <p>7 bài tự học ở nhà bám yêu cầu cần đạt Chuyên đề 1: mục tiêu rõ từng bài, video tự dừng 4 câu chỉ hỏi phần vừa dạy, phiếu học tập trắc nghiệm 10 câu mỗi bài, ví dụ cụ thể xác định ảnh của điểm, đoạn thẳng, tam giác và đường tròn, bài tập cuối chuyên đề kèm đáp án. Hình động mô phỏng kiểu GeoGebra, thuyết minh tiếng Việt.</p>
 </div></header>
 <section class="player" id="identityBox" style="margin-top:18px">
-<h2 style="margin-top:0">Em ghi họ tên và lớp trước khi học</h2>
-<p class="sub">Ghi đúng họ tên và lớp để thầy biết em đã xem bài nào, làm phiếu được mấy điểm.</p>
-<div class="ws-info"><label>Họ và tên: <input id="idName" autocomplete="name" placeholder="Ví dụ Nguyễn Văn A" size="24"></label>
-<label>Lớp: <input id="idClass" placeholder="Ví dụ 11A1" size="10"></label>
-<button class="act" id="idStart">Bắt đầu học</button></div>
+<h2 style="margin-top:0">Vào lớp của em</h2>
+<div id="pinStep">
+<p class="sub"><b>Bước 1:</b> nhập mã PIN chung của lớp thầy đã cho.</p>
+<div class="ws-info"><label>Mã PIN lớp: <input id="idPin" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Ví dụ 123456" size="14"></label>
+<button class="act" id="pinStart">Vào lớp</button></div></div>
+<div id="nameStep" style="display:none">
+<p class="sub"><b>Bước 2:</b> chọn đúng tên của mình trong danh sách <b id="pinClassName"></b>. Hai bạn trùng họ tên thì nhìn số thứ tự.</p>
+<div class="ws-info"><label>Tìm tên: <input id="nameSearch" placeholder="Gõ tên của em" size="20"></label>
+<label>Tên của em: <select id="idStudent"></select></label>
+<button class="act" id="idStart">Bắt đầu học</button>
+<button class="act" id="pinBack">Nhập PIN khác</button></div></div>
+<div id="loggedStep" style="display:none">
+<p class="sub" id="loggedText"></p>
+<div class="ws-info"><button class="act" id="idChange">Đổi học sinh</button></div></div>
 <p class="note" id="idStatus"></p></section>
 <h2>Danh mục bài</h2><p class="sub">Chuyên đề 1 — Phép biến hình trong mặt phẳng. Chọn bài để xem; tiến độ được gửi về bảng thống kê của thầy.</p>
 <div class="grid" id="picker"></div>
@@ -88,7 +97,7 @@ button.act[aria-pressed="true"]{background:var(--accent);color:#fff;border-color
 <div class="print-title"><h2 id="printWsTitle">Phiếu học tập trắc nghiệm</h2><p>Chuyên đề 1 — Phép biến hình trong mặt phẳng · Toán 11 Kết nối tri thức</p></div>
 <div class="ws-head"><div><h2 id="wsTitle" style="margin-top:0">Phiếu học tập trắc nghiệm</h2>
 <p class="sub" style="margin-bottom:0">10 câu của bài đang chọn, chia Nhận biết · Thông hiểu · Vận dụng · Vận dụng cao. Chọn đáp án là biết ngay đúng/sai kèm lời giải, như phiếu học tập ở video tương tác trước.</p></div></div>
-<div class="ws-info"><label>Họ và tên: <input id="wsName" autocomplete="name" placeholder="Ghi họ tên"></label><label>Lớp: <input id="wsClass" placeholder="Ví dụ 11A1" size="10"></label></div>
+<div class="ws-info"><label>Họ và tên: <input id="wsName" readonly placeholder="Chọn tên ở mục Vào lớp của em"></label><label>Lớp: <input id="wsClass" readonly placeholder="Lớp" size="10"></label></div>
 <div class="ws-filters ws-screen" id="wsFilters"></div>
 <div class="ws-summary" id="wsSummary"></div>
 <div id="wsList"></div>
@@ -123,11 +132,12 @@ const OBJECTIVES={1:'Khái niệm phép biến hình; nhận biết ảnh của 
 const fmt=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
 let cur=LESSONS[0], quality="720p", answered=new Set(), pending=null;
 const $=id=>document.getElementById(id);
-const store=JSON.parse(localStorage.getItem("pbh11")||"{}");
-function save(){localStorage.setItem("pbh11",JSON.stringify(store))}
+let store={};
+function progressKey(){return "pbh11-progress-"+(window.__pbhStudentId||"guest")}
+function save(){localStorage.setItem(progressKey(),JSON.stringify(store))}
 function renderPicker(){
  $("picker").innerHTML=LESSONS.map(l=>{
-  const done=(store[l.id]||[]).length; const wsDone=Object.keys((JSON.parse(localStorage.getItem("pbh11-worksheet")||"{}"))[l.id]||{}).length;
+  const done=(store[l.id]||[]).length; const wsDone=Object.keys(wsStore[l.id]||{}).length;
   return `<button class="lesson ${l.id===cur.id?'active':''}" data-id="${l.id}">
    <div class="num">Bài ${l.id}</div><div class="ttl">${l.title}</div>
    <div class="prg">${Math.floor(l.duration/60)} phút ${String(Math.round(l.duration%60)).padStart(2,"0")} giây · đã trả lời ${done}/4 câu · phiếu ${wsDone}/10 câu</div></button>`}).join("");
@@ -189,9 +199,10 @@ function showQ(i){
 $("cont").onclick=()=>{pending=null;$("qbox").classList.remove("on");$("vid").play();};
 
 const WORKSHEETS={"1":[["Phép biến hình trong mặt phẳng là quy tắc ứng với mỗi điểm M xác định:",["Ít nhất một điểm M'","Duy nhất một điểm M'","Hai điểm M' và M''","Không điểm nào"],1,"Mỗi điểm M có duy nhất một ảnh M'.","Nhận biết"],["Ảnh của hình H qua phép biến hình f là:",["Ảnh của một điểm bất kì thuộc H","Hình H sau khi đổi màu","Tập hợp ảnh của mọi điểm thuộc H","Đường bao của H"],2,"Ảnh của hình gồm ảnh của mọi điểm của hình.","Nhận biết"],["Phép đồng nhất biến điểm M thành:",["Chính điểm M","Gốc tọa độ O","Điểm đối xứng của M","Một điểm bất kì"],0,"Phép đồng nhất giữ nguyên mọi điểm.","Nhận biết"],["Quy tắc M(x; y) ↦ M'(2x; y + 1) biến A(3; −2) thành:",["A'(5; −1)","A'(6; −3)","A'(3; −1)","A'(6; −1)"],3,"A'(2·3; −2 + 1) = A'(6; −1).","Thông hiểu"],["Quy tắc M(x; y) ↦ M'(x − 2; 2y). Điểm nào có ảnh là (4; 6)?",["(2; 3)","(6; 12)","(6; 3)","(2; 12)"],2,"x − 2 = 4 nên x = 6; 2y = 6 nên y = 3.","Thông hiểu"],["Quy tắc M(x; y) ↦ M'(x + 1; y − 1) biến đoạn AB, với A(0; 1), B(2; 3), thành đoạn:",["A'(1; 0), B'(3; 4)","A'(1; 0), B'(3; 2)","A'(−1; 0), B'(1; 2)","A'(1; 2), B'(3; 2)"],1,"Cộng 1 vào hoành độ và trừ 1 ở tung độ từng đầu mút.","Thông hiểu"],["Quy tắc M(x; y) ↦ M'(x + 2; y − 3) biến đường tròn tâm I(1; 4), bán kính R = 2 thành đường tròn:",["Tâm I'(3; 1), bán kính 2","Tâm I'(3; 1), bán kính 4","Tâm I'(−1; 7), bán kính 2","Tâm I'(1; 4), bán kính 2"],0,"Tâm I biến thành I'(3; 1); mọi khoảng cách không đổi nên bán kính vẫn bằng 2.","Vận dụng"],["Quy tắc M(x; y) ↦ M'(2x; 2y) biến một tam giác có diện tích S thành tam giác có diện tích:",["S","2S","S/2","4S"],3,"Mỗi độ dài nhân 2 nên diện tích nhân 2² = 4.","Vận dụng"],["Quy tắc M(x; y) ↦ M'(x + y; x − y) biến A(0; 0), B(1; 1) thành A', B'. Độ dài A'B' bằng:",["1","√2","2","4"],2,"A'(0; 0), B'(2; 0) nên A'B' = 2.","Vận dụng cao"],["Thực hiện liên tiếp f: M(x; y) ↦ (x + 1; y) rồi g: M(x; y) ↦ (x; y − 2). Ảnh của A(2; 5) là:",["(3; 7)","(3; 3)","(1; 3)","(2; 3)"],1,"A(2; 5) qua f thành (3; 5), qua g thành (3; 3).","Vận dụng"]],"2":[["Phép tịnh tiến theo vectơ v⃗ biến M thành M' khi:",["MM' vuông góc với v⃗","M' trùng M","Vectơ MM'⃗ bằng vectơ v⃗","Vectơ M'M⃗ bằng vectơ v⃗"],2,"Định nghĩa phép tịnh tiến: MM'⃗ = v⃗.","Nhận biết"],["Tịnh tiến theo vectơ v⃗ = (3; −4) biến A(−2; 5) thành:",["A'(1; 9)","A'(−5; 1)","A'(5; 1)","A'(1; 1)"],3,"A'(−2 + 3; 5 − 4) = A'(1; 1).","Nhận biết"],["Qua phép tịnh tiến, đoạn thẳng AB biến thành đoạn A'B' với:",["A'B' = AB","A'B' = AB/2","A'B' = 2AB","A'B' vuông góc AB"],0,"Phép tịnh tiến bảo toàn khoảng cách.","Nhận biết"],["Đường tròn (I; R) qua phép tịnh tiến biến thành:",["Đoạn thẳng","Đường tròn (I'; R)","Đường tròn tâm I, bán kính R/2","Đường tròn bán kính 2R"],1,"Tâm dời theo vectơ tịnh tiến, bán kính giữ nguyên.","Nhận biết"],["Ảnh của đường thẳng d: x + y − 1 = 0 qua phép tịnh tiến theo v⃗ = (2; −1) là:",["x + y + 1 = 0","x + y = 0","x − y − 2 = 0","x + y − 2 = 0"],3,"Điểm (x; y) trên ảnh có điểm gốc (x − 2; y + 1), thay vào d được x + y − 2 = 0.","Thông hiểu"],["Tịnh tiến theo v⃗ = (−1; 3) biến A thành A'(5; 2). Tọa độ A là:",["A(4; 5)","A(6; 5)","A(6; −1)","A(4; −1)"],2,"A = A' − v⃗ = (5 + 1; 2 − 3) = (6; −1).","Thông hiểu"],["Tam giác ABC với A(0; 0), B(3; 0), C(0; 3) tịnh tiến theo v⃗ = (1; −2). Trọng tâm của tam giác ảnh là:",["(1; −1)","(2; −1)","(2; 1)","(1; −2)"],1,"Trọng tâm ABC là (1; 1); cộng vectơ (1; −2) được (2; −1).","Vận dụng"],["Một chiếc thuyền tịnh tiến trên mặt nước. Điều nào đúng?",["Mọi điểm của thuyền cùng dời theo một vectơ","Chỉ mũi thuyền dời đi","Thuyền quay một góc","Kích thước thuyền thay đổi"],0,"Trong phép tịnh tiến, mọi điểm cùng dời theo một vectơ.","Thông hiểu"],["Thực hiện liên tiếp hai phép tịnh tiến theo v₁⃗ = (2; −1) và v₂⃗ = (−3; 4) tương đương phép tịnh tiến theo:",["(5; −5)","(−1; −3)","(−1; 3)","(1; 3)"],2,"Vectơ tổng là (2 − 3; −1 + 4) = (−1; 3).","Vận dụng"],["Phép tịnh tiến ngược của phép tịnh tiến theo v⃗ = (4; −2) là phép tịnh tiến theo:",["(4; 2)","(−4; −2)","(2; −4)","(−4; 2)"],3,"Phép ngược dùng vectơ đối −v⃗ = (−4; 2).","Vận dụng cao"]],"3":[["Phép đối xứng qua trục d biến M thành M' sao cho:",["M' nằm trên d","MM' nằm trên d","d song song MM'","d là đường trung trực của MM'"],3,"Trục đối xứng là đường trung trực của đoạn nối điểm và ảnh.","Nhận biết"],["Điểm nằm trên trục đối xứng d biến thành:",["Chính nó","Một điểm bất kì trên d","Điểm đối diện qua d","Gốc tọa độ"],0,"Điểm thuộc trục đối xứng được giữ nguyên.","Nhận biết"],["Ảnh của A(2; −5) qua phép đối xứng trục Ox là:",["A'(−2; −5)","A'(2; 5)","A'(−2; 5)","A'(5; 2)"],1,"Qua Ox, hoành độ giữ nguyên, tung độ đổi dấu.","Nhận biết"],["Ảnh của A(−3; 4) qua phép đối xứng trục Oy là:",["A'(−3; −4)","A'(4; −3)","A'(3; 4)","A'(3; −4)"],2,"Qua Oy, hoành độ đổi dấu, tung độ giữ nguyên.","Nhận biết"],["Ảnh của A(5; 1) qua phép đối xứng trục x = 2 là:",["A'(−1; 1)","A'(1; 1)","A'(5; −1)","A'(−5; 1)"],0,"x' = 2·2 − 5 = −1, y' = 1.","Thông hiểu"],["Ảnh của A(2; 3) qua phép đối xứng trục y = −1 là:",["A'(2; 1)","A'(−2; −5)","A'(2; 5)","A'(2; −5)"],3,"y' = 2·(−1) − 3 = −5, x' = 2.","Thông hiểu"],["Ảnh của đường thẳng y = 2x + 1 qua phép đối xứng trục Ox là:",["y = 2x − 1","y = −2x + 1","y = −2x − 1","y = 2x + 1"],2,"Thay y bởi −y: −y = 2x + 1 nên y = −2x − 1.","Vận dụng"],["Đường tròn tâm I(−2; 3), bán kính 4 qua phép đối xứng trục Oy biến thành đường tròn:",["Tâm (−2; −3), bán kính 4","Tâm (2; 3), bán kính 4","Tâm (2; 3), bán kính 8","Tâm (−2; 3), bán kính 4"],1,"Tâm I biến thành (2; 3), bán kính giữ nguyên.","Thông hiểu"],["Hình nào sau đây có trục đối xứng?",["Tam giác cân","Hình bình hành không phải hình thoi, hình chữ nhật","Tam giác thường không cân","Tứ giác bất kì"],0,"Tam giác cân có trục đối xứng là đường trung trực của cạnh đáy.","Vận dụng"],["Thực hiện liên tiếp đối xứng qua Ox rồi đối xứng qua Oy tương đương với:",["Phép đồng nhất","Phép tịnh tiến","Phép đối xứng tâm O","Phép đối xứng trục Ox"],2,"(x; y) → (x; −y) → (−x; −y), đó là đối xứng tâm O.","Vận dụng cao"]],"4":[["Phép quay tâm O góc φ biến M thành M' sao cho:",["OM = OM' và góc MOM' bằng φ","M' nằm trên đường thẳng OM","MM' song song OM","OM' gấp đôi OM"],0,"Quay giữ khoảng cách tới tâm và quay đúng góc φ.","Nhận biết"],["Ảnh của A(2; 1) qua phép quay tâm O góc 90° (ngược chiều kim đồng hồ) là:",["A'(1; −2)","A'(−1; 2)","A'(−2; −1)","A'(2; −1)"],1,"Quay 90°: (x; y) ↦ (−y; x), nên A'(−1; 2).","Nhận biết"],["Ảnh của A(2; 1) qua phép quay tâm O góc −90° là:",["A'(−1; 2)","A'(−2; −1)","A'(1; −2)","A'(1; 2)"],2,"Quay −90°: (x; y) ↦ (y; −x), nên A'(1; −2).","Nhận biết"],["Ảnh của A(4; −1) qua phép đối xứng tâm I(1; 2) là:",["A'(−2; 3)","A'(2; 5)","A'(−4; 1)","A'(−2; 5)"],3,"x' = 2·1 − 4 = −2; y' = 2·2 − (−1) = 5.","Thông hiểu"],["Qua phép quay, đường tròn bán kính R biến thành đường tròn:",["Bán kính 2R","Bán kính R","Bán kính R/2","Suy biến thành điểm"],1,"Phép quay bảo toàn khoảng cách nên bán kính giữ nguyên.","Nhận biết"],["Qua phép quay, tam giác ABC biến thành tam giác A'B'C'. Điều nào đúng?",["Hai tam giác bằng nhau","Diện tích tăng gấp đôi","Các cạnh gấp đôi","Các góc giảm một nửa"],0,"Phép quay bảo toàn khoảng cách và góc.","Thông hiểu"],["Ảnh của A(3; 0) qua phép quay tâm O góc 180° là:",["A'(0; 3)","A'(3; 0)","A'(0; −3)","A'(−3; 0)"],3,"Quay 180° đổi dấu cả hai tọa độ.","Thông hiểu"],["Qua phép quay tâm O góc φ không phải bội của 360°, điểm nào luôn biến thành chính nó?",["Mọi điểm trên trục Ox","Mọi điểm trên trục Oy","Điểm O","Không điểm nào"],2,"Tâm quay được giữ nguyên.","Vận dụng"],["Thực hiện liên tiếp hai phép quay tâm O góc 90° tương đương với:",["Phép đồng nhất","Phép đối xứng tâm O","Phép quay góc 90°","Phép tịnh tiến"],1,"Tổng góc quay là 180°, tức đối xứng tâm O.","Vận dụng"],["Kim phút của đồng hồ quay trong 15 phút một góc bằng:",["−90°","90°","−180°","−45°"],0,"Kim phút quay một vòng 360° trong 60 phút, theo chiều kim đồng hồ nên 15 phút ứng với −90°.","Vận dụng cao"]],"5":[["Phép dời hình là phép biến hình:",["Phóng to hình gấp đôi","Bảo toàn khoảng cách giữa hai điểm bất kì","Chỉ biến đường thẳng thành đường thẳng","Biến mọi điểm thành một điểm"],1,"Định nghĩa phép dời hình là bảo toàn khoảng cách.","Nhận biết"],["Phép nào sau đây là phép dời hình?",["Vị tự tỉ số 2","Đồng dạng tỉ số 3","Phép quay","Phép chiếu vuông góc"],2,"Phép quay bảo toàn khoảng cách.","Nhận biết"],["Hai hình được gọi là bằng nhau nếu:",["Chúng có diện tích bằng nhau","Chúng cùng nằm trong một mặt phẳng","Chúng có cùng màu","Có phép dời hình biến hình này thành hình kia"],3,"Định nghĩa hai hình bằng nhau qua phép dời hình.","Nhận biết"],["Qua phép dời hình, góc ABC biến thành góc A'B'C' với:",["Góc A'B'C' bằng góc ABC","Góc A'B'C' bằng 90°","Góc A'B'C' bằng một nửa góc ABC","Góc A'B'C' gấp đôi góc ABC"],0,"Phép dời hình bảo toàn góc.","Nhận biết"],["Đoạn AB = 5 qua một phép dời hình biến thành đoạn A'B' có độ dài:",["2,5","10","5","25"],2,"Khoảng cách được bảo toàn nên A'B' = 5.","Thông hiểu"],["Tam giác có các cạnh 3, 4, 5 qua phép dời hình biến thành tam giác có chu vi:",["6","12","24","60"],1,"Các cạnh giữ nguyên nên chu vi vẫn là 3 + 4 + 5 = 12.","Thông hiểu"],["Đường tròn bán kính R qua phép dời hình biến thành đường tròn bán kính:",["R","2R","R/2","R²"],0,"Bán kính là khoảng cách từ tâm tới điểm trên đường tròn nên được bảo toàn.","Thông hiểu"],["Hợp của một phép tịnh tiến và một phép đối xứng trục là:",["Phép vị tự tỉ số 2","Phép đồng dạng tỉ số 3","Không phải phép biến hình","Một phép dời hình"],3,"Hợp của các phép bảo toàn khoảng cách cũng bảo toàn khoảng cách.","Vận dụng"],["A(−1; 2), B(2; 6). Qua một phép dời hình, A'B' bằng:",["3","4","5","7"],2,"AB = √(3² + 4²) = 5 và phép dời hình bảo toàn khoảng cách.","Vận dụng"],["Qua phép dời hình, điều nào không nhất thiết được bảo toàn?",["Khoảng cách","Chiều quay của tam giác (hướng)","Độ lớn góc","Diện tích"],1,"Phép đối xứng trục là phép dời hình nhưng đảo chiều quay của hình.","Vận dụng cao"]],"6":[["Phép vị tự tâm O tỉ số k biến M thành M' sao cho:",["Vectơ OM'⃗ bằng k vectơ OM⃗","Vectơ MM'⃗ bằng vectơ OM⃗","M' là trung điểm OM","OM' bằng OM"],0,"Định nghĩa vị tự: OM'⃗ = k·OM⃗.","Nhận biết"],["Phép vị tự tỉ số k = −1 là:",["Phép đối xứng trục","Phép đồng nhất","Phép tịnh tiến","Phép đối xứng tâm"],3,"Vị tự tỉ số −1 chính là đối xứng qua tâm vị tự.","Nhận biết"],["Vị tự tâm O tỉ số 3 biến A(2; −1) thành:",["A'(6; −3)","A'(5; 2)","A'(2/3; −1/3)","A'(−6; 3)"],0,"Tọa độ nhân 3: A'(6; −3).","Nhận biết"],["Vị tự tâm I(1; 2) tỉ số 1/2 biến A(3; 6) thành:",["A'(2; 3)","A'(2; 4)","A'(1,5; 3)","A'(4; 8)"],1,"A' là trung điểm của IA: ((1+3)/2; (2+6)/2) = (2; 4).","Thông hiểu"],["Vị tự tỉ số k = −2 biến đoạn AB = 4 thành đoạn A'B' có độ dài:",["−8","2","4","8"],3,"Độ dài nhân |k| = 2 nên A'B' = 8.","Nhận biết"],["Đường tròn tâm I(1; −1), bán kính 2 qua vị tự tâm O tỉ số 2 biến thành đường tròn:",["Tâm (1; −1), bán kính 4","Tâm (2; −2), bán kính 2","Tâm (2; −2), bán kính 4","Tâm (−2; 2), bán kính 4"],2,"Tâm nhân tọa độ với 2, bán kính nhân |2|.","Thông hiểu"],["Tam giác diện tích S qua vị tự tỉ số 3 biến thành tam giác diện tích:",["3S","9S","6S","S"],1,"Diện tích nhân k² = 9.","Vận dụng cao"],["Phép vị tự tỉ số k = 1 là:",["Phép đồng nhất","Phép đối xứng tâm","Phép tịnh tiến","Phép quay 90°"],0,"Mọi điểm M biến thành chính nó.","Thông hiểu"],["Qua phép vị tự, ảnh của một đường thẳng không đi qua tâm vị tự là:",["Đường thẳng vuông góc với nó","Chính nó","Một điểm","Đường thẳng song song với nó"],3,"Vị tự biến đường thẳng không qua tâm thành đường thẳng song song.","Vận dụng"],["Một đoạn dài 6 cm qua phép vị tự tỉ số 2/3 biến thành đoạn dài:",["9 cm","6 cm","4 cm","12 cm"],2,"6 · 2/3 = 4 cm.","Vận dụng"]],"7":[["Phép đồng dạng tỉ số k biến A, B thành A', B' sao cho:",["A'B' = AB/k","A'B' vuông góc AB","A'B' = AB","A'B' = k·AB"],3,"Mọi khoảng cách nhân với tỉ số k.","Nhận biết"],["Mọi phép đồng dạng là hợp của:",["Một phép vị tự và một phép dời hình","Hai phép đối xứng trục","Một phép chiếu và một phép quay","Hai phép tịnh tiến"],0,"Đồng dạng = vị tự kết hợp dời hình.","Nhận biết"],["Hai tam giác đồng dạng có:",["Các cạnh tương ứng bằng nhau","Các góc tương ứng bằng nhau, cạnh tương ứng tỉ lệ","Diện tích bằng nhau","Chu vi bằng nhau"],1,"Đồng dạng giữ góc, cạnh tỉ lệ theo cùng tỉ số.","Nhận biết"],["Đồng dạng tỉ số k = 3 biến hình diện tích S thành hình diện tích:",["3S","6S","9S","27S"],2,"Diện tích nhân k² = 9.","Thông hiểu"],["Một hình chu vi 20 cm qua phép đồng dạng tỉ số 1,5 biến thành hình chu vi:",["30 cm","20 cm","13,3 cm","45 cm"],0,"Chu vi nhân tỉ số: 20 · 1,5 = 30 cm.","Thông hiểu"],["Đường tròn bán kính 2 cm qua phép đồng dạng tỉ số 2,5 biến thành đường tròn bán kính:",["2 cm","4,5 cm","0,8 cm","5 cm"],3,"Bán kính nhân tỉ số: 2 · 2,5 = 5 cm.","Thông hiểu"],["Tam giác cạnh 3, 4, 5 qua phép đồng dạng tỉ số 2 biến thành tam giác cạnh:",["3, 4, 5","5, 6, 7","6, 8, 10","9, 16, 25"],2,"Mỗi cạnh nhân 2.","Vận dụng"],["Trên bản đồ tỉ lệ 1 : 10 000, một đoạn dài 5 cm ứng với độ dài thật:",["50 m","500 m","5 km","5000 m"],1,"5 · 10 000 = 50 000 cm = 500 m.","Vận dụng"],["Phóng một bức ảnh kích thước 4 cm × 6 cm theo tỉ số 1,5 được ảnh kích thước:",["6 cm × 9 cm","4 cm × 9 cm","6 cm × 6 cm","8 cm × 12 cm"],0,"Mỗi kích thước nhân 1,5.","Vận dụng"],["Phép đồng dạng biến đoạn AB = 6 thành A'B' = 9. Tỉ số đồng dạng bằng:",["2/3","3","15","1,5"],3,"k = A'B'/AB = 9/6 = 1,5.","Vận dụng cao"]]};
-const wsStore=JSON.parse(localStorage.getItem("pbh11-worksheet")||"{}");
+let wsStore={};
+function worksheetKey(){return "pbh11-worksheet-"+(window.__pbhStudentId||"guest")}
 let wsFilter="Tất cả";
-function wsSave(){localStorage.setItem("pbh11-worksheet",JSON.stringify(wsStore))}
+function wsSave(){localStorage.setItem(worksheetKey(),JSON.stringify(wsStore))}
 function wsAnswers(){return wsStore[cur.id]||{}}
 function renderWorksheet(){
  const qs=WORKSHEETS[cur.id], ans=wsAnswers();
@@ -219,50 +230,114 @@ function renderWorksheet(){
 $("wsReset").onclick=()=>{delete wsStore[cur.id];wsSave();wsFilter="Tất cả";renderWorksheet();renderPicker();};
 $("wsPrint").onclick=()=>{wsFilter="Tất cả";renderWorksheet();document.body.classList.remove("print-answers");window.print();};
 $("wsPrintAnswers").onclick=()=>{wsFilter="Tất cả";renderWorksheet();document.body.classList.add("print-answers");window.print();};
-$("wsName").value=localStorage.getItem("pbh11-name")||"";$("wsClass").value=localStorage.getItem("pbh11-class")||"";
-$("wsName").oninput=e=>localStorage.setItem("pbh11-name",e.target.value);
-$("wsClass").oninput=e=>localStorage.setItem("pbh11-class",e.target.value);
 window.addEventListener("afterprint",()=>document.body.classList.remove("print-answers"));
 
 
-// ===== Ghi thống kê học tập (gửi về Neon riêng) =====
+// ===== Vào lớp bằng PIN chung + ghi thống kê học tập (gửi về Neon riêng) =====
 const TRACK_URL=(window.PBH_TRACK_URL||"").trim();
 const sessionId=(()=>{let v=sessionStorage.getItem("pbh11-session");if(!v){v=Date.now().toString(36)+Math.random().toString(36).slice(2,8);sessionStorage.setItem("pbh11-session",v)}return v})();
-let queue=JSON.parse(localStorage.getItem("pbh11-queue")||"[]");
-function identity(){return{name:($("idName").value||"").trim(),className:($("idClass").value||"").trim()}}
+let queue=(JSON.parse(localStorage.getItem("pbh11-queue")||"[]")).filter(x=>x.studentId);
+let currentStudent=null,classToken="",classStudents=[];
+try{const saved=JSON.parse(localStorage.getItem("pbh11-student")||"null");if(saved&&saved.student&&saved.token)currentStudent=saved}catch(e){}
+function identity(){return currentStudent?{id:currentStudent.student.id,name:currentStudent.student.name,className:currentStudent.student.className,stt:currentStudent.student.stt}:{id:"",name:"",className:"",stt:""}}
+function loadLocalProgress(){
+ window.__pbhStudentId=identity().id||"guest";
+ try{store=JSON.parse(localStorage.getItem(progressKey())||"{}")}catch(e){store={}}
+ try{wsStore=JSON.parse(localStorage.getItem(worksheetKey())||"{}")}catch(e){wsStore={}}
+}
+function syncIdentity(){
+ const id=identity();
+ $("wsName").value=id.name?((id.stt?("Số "+id.stt+" — "):"")+id.name):"";
+ $("wsClass").value=id.className||"";
+ $("pinStep").style.display=currentStudent?"none":(classToken?"none":"block");
+ $("nameStep").style.display=!currentStudent&&classToken?"block":"none";
+ $("loggedStep").style.display=currentStudent?"block":"none";
+ if(currentStudent)$("loggedText").innerHTML="Em đang học với tên <b>"+id.name+"</b>"+(id.stt?", số thứ tự <b>"+id.stt+"</b>":"")+", lớp <b>"+id.className+"</b>. Kết quả xem video và làm phiếu sẽ gửi về thầy.";
+}
+function requireIdentity(){
+ if(currentStudent)return true;
+ $("identityBox").scrollIntoView({behavior:"smooth"});
+ $("idStatus").textContent=classToken?"Em chọn đúng tên của mình rồi bấm Bắt đầu học nhé.":"Em nhập mã PIN lớp trước nhé.";
+ return false;
+}
+function renderStudentOptions(){
+ const q=($("nameSearch").value||"").trim().toLowerCase();
+ const list=classStudents.filter(x=>!q||x.name.toLowerCase().includes(q)||String(x.stt)===q);
+ $("idStudent").innerHTML=list.length?list.map(x=>`<option value="${x.id}">${x.stt}. ${x.name}</option>`).join(""):'<option value="">Không tìm thấy tên này</option>';
+}
+async function postJson(url,data,token){
+ const res=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{})},body:JSON.stringify(data)});
+ const out=await res.json().catch(()=>({ok:false,error:"Máy chủ chưa trả lời."}));
+ if(!res.ok||!out.ok)throw new Error(out.error||"Chưa kết nối được máy chủ.");
+ return out;
+}
+$("pinStart").onclick=async()=>{
+ const pin=$("idPin").value.trim();
+ if(!/^\d{4,6}$/.test(pin)){$("idStatus").textContent="Mã PIN gồm 4 đến 6 chữ số.";$("idPin").focus();return}
+ $("pinStart").disabled=true;$("idStatus").textContent="Đang kiểm tra mã PIN...";
+ try{
+  const out=await postJson("/api/auth",{action:"pin",pin});
+  classToken=out.token;classStudents=out.students||[];
+  $("pinClassName").textContent="lớp "+out.className;$("nameSearch").value="";renderStudentOptions();syncIdentity();
+  $("idStatus").textContent="Đúng mã PIN lớp "+out.className+" rồi. Em chọn đúng tên của mình nhé.";
+ }catch(e){$("idStatus").textContent=e.message}
+ $("pinStart").disabled=false;
+};
+$("idPin").addEventListener("keydown",e=>{if(e.key==="Enter")$("pinStart").click()});
+$("nameSearch").oninput=renderStudentOptions;
+$("pinBack").onclick=()=>{classToken="";classStudents=[];$("idPin").value="";syncIdentity();$("idStatus").textContent="Em nhập mã PIN của lớp mình nhé.";$("idPin").focus()};
+$("idStart").onclick=async()=>{
+ const studentId=$("idStudent").value;
+ if(!studentId){$("idStatus").textContent="Em chọn đúng tên của mình trong danh sách nhé.";return}
+ $("idStart").disabled=true;$("idStatus").textContent="Đang vào học...";
+ try{
+  const out=await postJson("/api/auth",{action:"select",token:classToken,studentId});
+  currentStudent={student:out.student,token:out.token};
+  localStorage.setItem("pbh11-student",JSON.stringify(currentStudent));
+  loadLocalProgress();syncIdentity();renderPicker();renderWorksheet();updateScore();
+  $("idStatus").textContent="Chào em "+out.student.name+", lớp "+out.student.className+". Em chọn bài để học nhé.";
+  track("bat_dau","Vào học bằng PIN lớp");flushQueue();
+  $("playerBox").scrollIntoView({behavior:"smooth"});
+ }catch(e){$("idStatus").textContent=e.message}
+ $("idStart").disabled=false;
+};
+$("idChange").onclick=()=>{
+ $("vid").pause();currentStudent=null;classToken="";classStudents=[];
+ localStorage.removeItem("pbh11-student");loadLocalProgress();syncIdentity();renderPicker();renderWorksheet();updateScore();
+ $("idStatus").textContent="Em nhập mã PIN lớp rồi chọn đúng tên của mình nhé.";$("idPin").focus();
+};
 function track(type,detail,extra){
- const id=identity(); if(!id.name||!id.className) return;
- queue.push({time:new Date().toISOString(),session:sessionId,name:id.name,className:id.className,
+ const id=identity(); if(!id.id) return;
+ queue.push({time:new Date().toISOString(),session:sessionId,studentId:id.id,name:id.name,className:id.className,
   type,lesson:cur.id,lessonTitle:cur.title,detail:detail||"",...(extra||{})});
  localStorage.setItem("pbh11-queue",JSON.stringify(queue.slice(-500))); flushQueue();
 }
 let flushing=false;
 async function flushQueue(){
- if(flushing||!TRACK_URL||!queue.length||!navigator.onLine) return; flushing=true;
- const batch=queue.slice(0,50);
- try{await fetch(TRACK_URL,{method:"POST",headers:{"Content-Type":"application/json"},
+ if(flushing||!TRACK_URL||!currentStudent||!navigator.onLine) return;
+ const batch=queue.filter(x=>x.studentId===identity().id).slice(0,50);
+ if(!batch.length)return; flushing=true;
+ try{
+  const res=await fetch(TRACK_URL,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+currentStudent.token},
    body:JSON.stringify({events:batch})});
-  queue=queue.slice(batch.length);localStorage.setItem("pbh11-queue",JSON.stringify(queue));
+  if(res.status===401){
+   const out=await res.json().catch(()=>({}));
+   currentStudent=null;classToken="";localStorage.removeItem("pbh11-student");
+   loadLocalProgress();syncIdentity();renderPicker();renderWorksheet();
+   $("idStatus").textContent=out.error||"Em nhập lại mã PIN lớp và chọn đúng tên của mình nhé.";
+   $("identityBox").scrollIntoView({behavior:"smooth"});
+  }else if(res.ok){
+   const sent=new Set(batch);queue=queue.filter(x=>!sent.has(x));
+   localStorage.setItem("pbh11-queue",JSON.stringify(queue));
+  }
  }catch(e){/* giữ hàng đợi, gửi lại sau */}
- flushing=false; if(queue.length) setTimeout(flushQueue,3000);
+ flushing=false; if(queue.some(x=>x.studentId===identity().id)) setTimeout(flushQueue,3000);
 }
 window.addEventListener("online",flushQueue);
-// Đồng bộ họ tên/lớp với phiếu học tập
-$("idName").value=localStorage.getItem("pbh11-name")||"";$("idClass").value=localStorage.getItem("pbh11-class")||"";
-function syncIdentity(){
- localStorage.setItem("pbh11-name",$("idName").value);localStorage.setItem("pbh11-class",$("idClass").value);
- $("wsName").value=$("idName").value;$("wsClass").value=$("idClass").value;
- const id=identity();
- $("idStatus").textContent=id.name&&id.className
-   ?("Em đang học với tên "+id.name+", lớp "+id.className+"."+(TRACK_URL?" Kết quả sẽ gửi về thầy.":""))
-   :"Em ghi đủ họ tên và lớp rồi bấm Bắt đầu học nhé.";
-}
-$("idName").oninput=syncIdentity;$("idClass").oninput=syncIdentity;syncIdentity();
-$("idStart").onclick=()=>{const id=identity();
- if(!id.name||!id.className){$("idStatus").textContent="Em ghi đủ họ tên và lớp trước nhé.";$("idName").focus();return}
- track("bat_dau","Vào học");$("playerBox").scrollIntoView({behavior:"smooth"});};
+loadLocalProgress();syncIdentity();
 // Chọn bài
 document.addEventListener("click",e=>{
+ if((e.target.closest(".ws-opt")||e.target.closest(".opt"))&&!requireIdentity()){e.preventDefault();e.stopPropagation();return}
  const lb=e.target.closest(".lesson");
  if(lb) setTimeout(()=>track("mo_bai","Mở Bài "+cur.id),50);
  const opt=e.target.closest(".opt");
@@ -278,9 +353,8 @@ document.addEventListener("click",e=>{
 },true);
 // Tiến độ xem video: mốc 25/50/75/90/100% và nhịp 15 giây khi đang phát
 const vid=$("vid");let milestones=new Set(),watchedSec=0,lastT=0,lastBeat=Date.now();
-vid.addEventListener("play",()=>{const id=identity();
- if(!id.name||!id.className){vid.pause();$("identityBox").scrollIntoView({behavior:"smooth"});
-  $("idStatus").textContent="Em ghi họ tên và lớp trước, rồi bấm Bắt đầu học nhé.";return}
+vid.addEventListener("play",()=>{
+ if(!requireIdentity()){vid.pause();return}
  lastBeat=Date.now();track("xem_video","Bấm phát",{percent:Math.round(vid.currentTime/(vid.duration||cur.duration)*100)});});
 vid.addEventListener("timeupdate",()=>{
  const dur=vid.duration||cur.duration,pct=vid.currentTime/dur*100;
